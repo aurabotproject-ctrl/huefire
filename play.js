@@ -1,5 +1,5 @@
 // Phone: camera, shooting, scanning
-import { $, esc, ID_PREFIX, makePeer, clock, sfx, unlockAudio } from './common.js';
+import { $, esc, ID_PREFIX, makePeer, clock, count, sfx, unlockAudio } from './common.js';
 import { loadVision, look, aim, main, similarity } from './vision.js';
 
 const q = new URLSearchParams(location.search);
@@ -105,8 +105,8 @@ function onMessage(m) {
     if (m.game.phase === 'live' && before === 'countdown') sfx.go();
     render();
   }
-  if (m.t === 'hurt') { restart($('#flash'), 'on'); sfx.hurt(); navigator.vibrate?.(200); pop('Hit by ' + m.by, 'var(--red)'); }
-  if (m.t === 'confirm') { sfx.hit(); pop(m.ko ? 'KO ' + m.name : `-${m.dmg} ${m.name}`, m.zone === 'head' ? 'var(--acc)' : '#fff'); }
+  if (m.t === 'hurt') { hurtFx(); pop('Hit by ' + m.by, 'var(--red)'); }
+  if (m.t === 'confirm') { hitMarker(m.ko); sfx.hit(); pop(m.ko ? 'KO ' + m.name : `-${m.dmg} ${m.name}`, m.zone === 'head' ? 'var(--acc)' : '#fff'); }
   if (m.t === 'video') setVideo(m.on);
 }
 
@@ -122,7 +122,44 @@ function setVideo(on) {
   }, 1000);
 }
 
-function restart(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+// Effects use element.animate so they replay reliably on every shot
+function shake(el, px, ms) {
+  const steps = Array.from({ length: 7 }, (_, i) => {
+    const k = px * (1 - i / 7), side = i % 2 ? -1 : 1;
+    return { transform: `scale(${1 + px / 180}) translate(${side * k}px, ${-side * k * .6}px) rotate(${side * k / 14}deg)` };
+  });
+  el.animate([...steps, { transform: 'none' }], ms);
+}
+function shotFx() {
+  sfx.shot();
+  shake(video, 9, 200);
+  $('#gun').animate([{ transform: 'none' }, { transform: 'translate(3vh, 5vh) rotate(9deg)', offset: .3 }, { transform: 'none' }], 220);
+  $('#muzzle').animate([{ opacity: 1, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.5)', offset: .4 }, { opacity: 0, transform: 'scale(1.1)' }], 180);
+  $('#flash').style.boxShadow = 'none';
+  navigator.vibrate?.(40);
+}
+function hurtFx() {
+  sfx.hurt();
+  shake(video, 28, 600);
+  shake($('#gun'), 24, 600);
+  $('#hurtfx').animate([{ opacity: 1 }, { opacity: .85, offset: .25 }, { opacity: 0 }], 850);
+  navigator.vibrate?.([200, 60, 200]);
+}
+function hitMarker(ko) {
+  $('#marker').style.color = ko ? 'var(--red)' : '#fff';
+  $('#marker').animate([{ opacity: 1, transform: 'rotate(45deg) scale(1.9)' }, { opacity: 1, transform: 'rotate(45deg) scale(1)', offset: .3 }, { opacity: 0, transform: 'rotate(45deg) scale(1.1)' }], ko ? 700 : 400);
+}
+// ammo cells follow the number, and refill one by one on reload
+$('#pips').innerHTML = Array.from({ length: 12 }, (_, i) => `<i style="--n:${i}"></i>`).join('');
+new MutationObserver(() => {
+  const text = $('#ammo').textContent, n = Number(text), reload = Number.isNaN(n);
+  $('#pips').classList.toggle('reloading', reload);
+  [...$('#pips').children].forEach((c, i) => c.classList.toggle('off', !reload && i >= n));
+  $('#am').classList.toggle('low', !reload && n <= 3);
+}).observe($('#ammo'), { childList: true, characterData: true, subtree: true });
+
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+
 function pop(text, color = '#fff') {
   const d = document.createElement('div'); d.className = 'pop'; d.textContent = text; d.style.color = color;
   $('#hud').append(d); setTimeout(() => d.remove(), 900);
@@ -156,17 +193,23 @@ function sight() {
 }
 
 function fire() {
-  if (scanning) return;
-  if (!solo) {
-    if (!conn?.open) return pop('Not connected to TV', 'var(--red)');
-    if (state.game.phase !== 'live') return pop('Round not started', 'var(--mute)');
-    if (!(me()?.hp > 0)) return pop('You are out', 'var(--mute)');
-  }
-  if (reloading || Date.now() - lastShot < 400) return;
+  unlockAudio();
+  if (scanning || reloading || Date.now() - lastShot < 400) return;
   if (ammo <= 0) { sfx.empty(); return reload(); }
   lastShot = Date.now(); ammo--;
-  sfx.shot(); restart($('#gun'), 'kick'); restart($('#muzzle'), 'on');
   $('#ammo').textContent = ammo;
+  shotFx();
+  if (!solo) {
+    if (!conn?.open) return pop('Not connected to TV', 'var(--red)');
+    if (state.game.phase !== 'live') return pop('Practice shot: round not running', 'var(--mute)');
+    if (!(me()?.hp > 0)) return pop('You are out', 'var(--mute)');
+  }
+  judge();
+}
+
+// let the effects start drawing before the (slower) person detection runs
+async function judge() {
+  await nextFrame();
   const { t, error } = sight();
   if (error) return pop(error, 'var(--red)');
   if (!t) return pop('Miss', 'var(--mute)');
@@ -223,9 +266,11 @@ function render() {
      <button class="btn ghost sm" data-id="${esc(x.id)}" data-view="front">Front ${x.sig?.front ? '✓' : ''}</button>
      <button class="btn ghost sm" data-id="${esc(x.id)}" data-view="back">Back ${x.sig?.back ? '✓' : ''}</button></div>`).join('');
   const hp = p?.hp ?? 100;
-  $('#hptext').textContent = `${p?.name || ''} · ${(p?.team || myTeam).toUpperCase()} · ${hp} HP`;
-  $('#hp i').style.transform = `scaleX(${hp / 100})`;
-  $('#sr').textContent = g.score.red; $('#sb').textContent = g.score.blue;
+  $('#hptext').textContent = `${p?.name || ''} · ${p?.team || myTeam}`;
+  count($('#hpnum'), hp);
+  document.querySelectorAll('#hp .segbar *').forEach(e => e.style.transform = `scaleX(${hp / 100})`);
+  $('#hud').classList.toggle('low', g.phase === 'live' && hp > 0 && hp <= 30);
+  count($('#sr'), g.score.red); count($('#sb'), g.score.blue);
   if (!scanning) $('#banner').textContent =
     g.phase === 'live' && hp <= 0 ? 'You are out. Back next round.' :
     g.phase === 'countdown' ? 'Get ready!' :
@@ -233,6 +278,7 @@ function render() {
 }
 
 $('#scanlist').onclick = e => { const b = e.target.closest('button'); if (b) scan(b.dataset.id, b.dataset.view); };
+document.addEventListener('pointerdown', unlockAudio); // wakes sound again after sleep
 document.querySelectorAll('[data-solo]').forEach(b => b.onclick = () => scan(b.dataset.solo, b.dataset.view));
 $('#fire').addEventListener('pointerdown', e => { e.preventDefault(); fire(); });
 $('#reload').onclick = reload;

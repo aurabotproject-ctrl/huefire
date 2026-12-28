@@ -8,7 +8,21 @@ export const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return
 
 // Sounds are synthesised, so there are no audio files to load
 let ac;
-export function unlockAudio() { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} }
+export function unlockAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPhone: ignore the silent switch
+    if (!ac || ac.state === 'closed') ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state !== 'running') ac.resume();
+  } catch {}
+}
+function noise(dur, cutoff, vol) {
+  if (!ac) return;
+  const buf = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff; g.gain.value = vol;
+  s.connect(f).connect(g).connect(ac.destination); s.start();
+}
 function tone(f1, f2, dur, type = 'square', vol = .15) {
   if (!ac) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -17,12 +31,27 @@ function tone(f1, f2, dur, type = 'square', vol = .15) {
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
 }
 export const sfx = {
-  shot: () => tone(420, 50, .14, 'sawtooth', .3),
+  shot: () => { noise(.18, 3500, .7); tone(700, 60, .18, 'sawtooth', .35); },
   hit: () => tone(900, 1500, .09),
-  hurt: () => tone(180, 60, .35, 'sawtooth', .35),
+  hurt: () => { noise(.45, 600, 1); tone(150, 40, .5, 'square', .4); tone(1100, 250, .25, 'sawtooth', .2); },
   empty: () => tone(140, 120, .05),
   reload: () => tone(250, 600, .25, 'triangle'),
   beep: () => tone(660, 660, .15, 'sine', .25),
   go: () => tone(880, 1320, .5, 'square', .2),
   down: () => tone(500, 60, .8, 'triangle', .3)
 };
+
+// Numbers roll to their new value and give a little kick
+export function count(el, to) {
+  if (!el || el.dataset.to === String(to)) return;
+  const from = Number(el.textContent) || 0, t0 = performance.now();
+  el.dataset.to = to;
+  el.animate([{ transform: 'scale(1.35)', filter: 'brightness(2)' }, { transform: 'none', filter: 'none' }], 350);
+  const step = now => {
+    if (el.dataset.to !== String(to)) return;
+    const k = Math.min(1, (now - t0) / 450);
+    el.textContent = Math.round(from + (to - from) * k);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}

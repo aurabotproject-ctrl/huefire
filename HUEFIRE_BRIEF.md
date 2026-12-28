@@ -40,6 +40,7 @@ Hub to phone: `state {game,players}`, `hurt {by}`, `confirm {name,zone,dmg,ko}`,
 Live view: the phone calls the hub with its camera stream only while the TV is showing it.
 
 ## Design
+Sci-fi HUD: rolling numbers, segmented health bar with damage trail, ammo cells, spinning reticle, hit marker, low-health pulse, TV tug-of-war score bar.
 Background #090C12, red #FF3B55, blue #2F8FFF, lime #C6FF3A. Fonts: Chakra Petch (headings), Inter (text). Animate only transform and opacity so phones don't lag.
 Art (included): img-logo.png, img-bg.jpg, img-gun.png, img-redwin.jpg, img-bluewin.jpg, img-icon.png. gun.svg is only a fallback.
 
@@ -50,7 +51,7 @@ Art (included): img-logo.png, img-bg.jpg, img-gun.png, img-redwin.jpg, img-bluew
 4. On iPhone use Safari and allow the camera.
 
 ## Status
-Version 3 (fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
+Version 5 (fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
 NOT yet tested: real phones, real person detection, real shirt colours, iPhone Safari, TV browser.
 
 ## Ideas for next

@@ -2,12 +2,14 @@
 <body class="play">
 <video id="cam" autoplay muted playsinline></video>
 <div id="hud" hidden>
-  <div id="flash"></div><div id="ret"></div><div id="muzzle"></div>
+  <div id="flash"></div><div id="hurtfx"></div><div id="ret"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg></div><div id="marker"></div><div id="muzzle"></div>
   <img id="gun" src="img-gun.png" alt="" onerror="this.onerror=null;this.src='gun.svg'">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <div id="low"></div>
   <div id="top">
-    <div id="hp"><div id="hptext"></div><div class="bar"><i></i></div></div>
-    <div style="text-align:center"><div><span class="red-t" id="sr">0</span> &nbsp;<span id="clock"></span>&nbsp; <span class="blue-t" id="sb">0</span></div><div id="banner"></div></div>
-    <div style="width:28vw;text-align:right">Ammo <span id="ammo">12</span></div>
+    <div id="hp" class="box"><div id="hptext" class="lbl"></div><b id="hpnum" class="num">100</b><div class="segbar"><u></u><i></i></div></div>
+    <div id="mid" class="box"><div class="scores"><b class="red-t num" id="sr">0</b><span id="clock">--:--</span><b class="blue-t num" id="sb">0</b></div><div id="banner"></div></div>
+    <div id="am" class="box"><div class="lbl">Ammo</div><b id="ammo" class="num">12</b><div id="pips"></div></div>
   </div>
   <div id="see"></div><button id="restart" class="btn" hidden>Restart camera</button><button id="reload">RELOAD</button><button id="fire">FIRE</button>
 </div>
@@ -21,7 +23,7 @@
     <input id="name" placeholder="Your name" maxlength="14"><input id="room" placeholder="CODE" maxlength="4" size="5" autocapitalize="characters">
     <button class="btn red" data-team="red">Red shirt</button><button class="btn blue ghost" data-team="blue">Blue shirt</button>
   </div>
-  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p><small class="mute">version 3</small>
+  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p><small class="mute">version 5</small>
 </div>
 <div id="rotate">Turn your phone sideways</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>

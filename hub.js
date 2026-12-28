@@ -1,5 +1,5 @@
 // TV hub: owns the game state. Phones only report what they see.
-import { $, esc, ID_PREFIX, makePeer, clock, sfx, unlockAudio } from './common.js';
+import { $, esc, ID_PREFIX, makePeer, clock, count, sfx, unlockAudio } from './common.js';
 
 const POINTS = { head: 25, body: 10, limb: 5 }, DAMAGE = { head: 50, body: 25, limb: 15 }, KO = 50;
 const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -170,16 +170,32 @@ function render() {
   for (const t of ['red', 'blue']) {
     $('#list-' + t).innerHTML = team(t).map(p =>
       `<div class="pl"><b>${esc(p.name)}</b><span class="mute">${p.online ? '' : 'offline · '}${game.mode !== 'scan' ? 'ready' : `${p.sig?.front ? 'front ✓' : 'front –'} · ${p.sig?.back ? 'back ✓' : 'back –'}`}</span></div>`).join('') || '<p class="mute">Waiting for players</p>';
-    $('#score-' + t).textContent = game.score[t];
+    count($('#score-' + t), game.score[t]);
     $('#wins-' + t).textContent = '●'.repeat(game.wins[t]) || ' ';
   }
   $('#start').disabled = !canStart();
   $('#hint').textContent = { duel: 'Exactly two players. Any person you hit counts.', teams: 'Red and blue shirts. Each team shares health.', scan: 'Red and blue shirts. Scan each player for individual health.' }[game.mode];
   $('#roundno').textContent = `Round ${game.round} of ${game.rounds}`;
-  $('#cards').innerHTML = list().map(p =>
-    `<div class="panel card ${p.team === 'blue' ? 'b' : ''} ${p.hp ? '' : 'out'} ${watching.has(p.id) ? 'watch' : ''}" data-id="${esc(p.id)}">
-      <b class="head">${esc(p.name)}</b><div class="mute">${p.online ? p.hp + ' HP' : 'offline'} · ${p.hits} hits · ${p.kills} KO</div>
-      <div class="bar"><i style="transform:scaleX(${p.hp / 100})"></i></div></div>`).join('');
+  // cards are updated in place so their bars can slide
+  const box = $('#cards');
+  [...box.children].forEach(el => { if (!players[el.dataset.id]) el.remove(); });
+  for (const p of list()) {
+    let el = [...box.children].find(e => e.dataset.id === p.id);
+    if (!el) {
+      el = document.createElement('div'); el.dataset.id = p.id;
+      el.innerHTML = '<b class="head"></b><span class="num"></span><div class="mute"></div><div class="segbar"><u></u><i></i></div>';
+      box.append(el);
+    }
+    if (+el.dataset.hp > p.hp) el.animate([{ transform: 'translateX(-10px)', filter: 'brightness(2.5)' }, { transform: 'translateX(8px)' }, { transform: 'none', filter: 'none' }], 400);
+    el.dataset.hp = p.hp;
+    el.className = `panel card ${p.team === 'blue' ? 'b' : ''} ${p.hp <= 30 ? 'low' : ''} ${p.hp ? '' : 'out'} ${watching.has(p.id) ? 'watch' : ''}`;
+    el.querySelector('.head').textContent = p.name;
+    count(el.querySelector('.num'), p.hp);
+    el.querySelector('.mute').textContent = `${p.online ? '' : 'offline · '}${p.hits} hits · ${p.kills} KO`;
+    el.querySelectorAll('.segbar *').forEach(e => e.style.transform = `scaleX(${p.hp / 100})`);
+  }
+  const total = game.score.red + game.score.blue;
+  $('#tug i').style.transform = `scaleX(${total ? game.score.red / total : .5})`;
   const over = game.phase === 'roundEnd' || game.phase === 'matchEnd', big = $('#big');
   big.hidden = !(over || game.phase === 'countdown');
   if (over) {
@@ -201,7 +217,7 @@ setInterval(() => {
     if (n !== lastCount && n > 0) { lastCount = n; sfx.beep(); $('#bigtext').textContent = n; $('#bigtext').className = 'huge'; $('#bigsub').textContent = 'Get into position'; }
     if (left <= 0) { game.phase = 'live'; game.ends = Date.now() + game.secs * 1000; lastCount = 0; sfx.go(); changed(); }
   }
-  else if (game.phase === 'live') { $('#clock').textContent = clock(left); if (left <= 0) endRound(); }
+  else if (game.phase === 'live') { $('#clock').textContent = clock(left); $('#clock').classList.toggle('warn', left <= 10000); if (left <= 0) endRound(); }
 }, 100);
 setInterval(() => {
   list().forEach(p => { if (p.online && Date.now() - p.seen > 7000) { p.online = false; render(); } });
