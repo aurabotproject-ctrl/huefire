@@ -9,7 +9,7 @@ export async function loadVision() {
   const files = await v.FilesetResolver.forVisionTasks(CDN + '/wasm');
   const make = delegate => v.PoseLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 3 });
-  try { landmarker = await make('GPU'); } catch { landmarker = await make('CPU'); }
+  landmarker = await make('CPU');
 }
 
 const canvas = document.createElement('canvas');

@@ -22,6 +22,31 @@ document.querySelectorAll('[data-team]').forEach(b => b.onclick = () => {
   document.querySelectorAll('[data-team]').forEach(x => x.classList.toggle('ghost', x !== b));
 });
 
+async function startCamera() {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+  video.srcObject = stream; await video.play();
+  stream.getVideoTracks()[0].onended = () => { if (!document.hidden) wake(); };
+}
+
+// Phones cut the camera and the connection when they sleep, so restart both
+let waking = false;
+async function wake() {
+  if (waking || document.hidden || !document.body.classList.contains('started')) return;
+  waking = true;
+  unlockAudio();
+  navigator.wakeLock?.request('screen').catch(() => {});
+  try {
+    await startCamera();
+    $('#restart').hidden = true;
+    if (!solo) connect(); // the TV asks for the live view again when we rejoin
+  } catch { $('#restart').hidden = false; }
+  waking = false;
+}
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('pageshow', e => e.persisted && wake());
+$('#restart').onclick = wake;
+
 $('#go').onclick = async () => {
   unlockAudio();
   myName = $('#name').value.trim(); room = $('#room').value.trim().toUpperCase();
@@ -30,8 +55,7 @@ $('#go').onclick = async () => {
   $('#go').disabled = true;
   try {
     $('#msg').textContent = 'Starting camera…';
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
-    video.srcObject = stream; await video.play();
+    await startCamera();
     $('#msg').textContent = 'Loading person detection (first time takes a while)…';
     await loadVision();
   } catch (e) {
@@ -45,23 +69,35 @@ $('#go').onclick = async () => {
   loop();
 };
 
+let heard = 0, retryTimer;
 function connect() {
   $('#banner').textContent = 'Connecting…';
-  peer?.destroy();
-  peer = makePeer();
-  let retried = false;
-  const retry = () => { if (!retried) { retried = true; $('#banner').textContent = 'Lost the TV. Reconnecting…'; setTimeout(connect, 2000); } };
-  peer.on('error', retry);
-  peer.on('open', () => {
-    conn = peer.connect(ID_PREFIX + room, { reliable: true });
-    conn.on('open', () => send({ t: 'join', pid, name: myName, team: myTeam }));
-    conn.on('data', onMessage);
-    conn.on('close', retry);
+  clearTimeout(retryTimer);
+  const old = peer;
+  conn = call = null;
+  const mine = peer = makePeer();
+  old?.destroy();
+  heard = Date.now();
+  const retry = () => {
+    if (mine !== peer) return;
+    $('#banner').textContent = 'Lost the TV. Reconnecting…';
+    clearTimeout(retryTimer); retryTimer = setTimeout(connect, 2000);
+  };
+  mine.on('error', retry);
+  mine.on('open', () => {
+    if (mine !== peer) return;
+    const c = conn = mine.connect(ID_PREFIX + room, { reliable: true });
+    c.on('open', () => send({ t: 'join', pid, name: myName, team: myTeam }));
+    c.on('data', m => { if (mine === peer) onMessage(m); });
+    c.on('close', retry);
   });
 }
+// the TV talks every second; silence means the link is dead
+setInterval(() => { if (!solo && peer && !document.hidden && Date.now() - heard > 8000) connect(); }, 2000);
 
 function onMessage(m) {
   if (m.t === 'state') {
+    heard = Date.now();
     const before = state.game.phase;
     state = m; ends = Date.now() + m.game.left;
     myTeam = me()?.team || myTeam;
@@ -94,8 +130,14 @@ function pop(text, color = '#fff') {
 
 // Decide what a shot at this person means
 function resolve(t) {
+  const mode = state.game.mode;
+  if (mode === 'duel') {
+    const target = state.players.find(p => p.id !== pid && p.online);
+    return target ? { target } : { note: 'Opponent not connected' };
+  }
   if (!t.team) return { note: 'No team colour' };
   if (t.team === myTeam) return { note: 'Friendly!' };
+  if (mode === 'teams') return { side: t.team };
   const foes = state.players.filter(p => p.team === t.team && p.online);
   const scanned = foes.filter(p => p.sig).map(p => ({ p, s: similarity(t, p.sig) })).sort((a, b) => b.s - a.s);
   let target = scanned[0]?.s > .3 ? scanned[0].p : null;
@@ -104,19 +146,33 @@ function resolve(t) {
   return target.hp > 0 ? { target } : { note: target.name + ' is already out' };
 }
 
+// What the camera has under the reticle. Never throws.
+function sight() {
+  try {
+    const f = look(video);
+    if (!f) return { error: 'Camera not ready' };
+    return { t: aim(f), people: f.poses.length };
+  } catch (e) { console.error(e); return { error: 'Detection error: ' + e.message }; }
+}
+
 function fire() {
-  if (scanning || reloading || Date.now() - lastShot < 400) return;
-  const live = solo || (state.game.phase === 'live' && me()?.hp > 0);
-  if (!live) return;
+  if (scanning) return;
+  if (!solo) {
+    if (!conn?.open) return pop('Not connected to TV', 'var(--red)');
+    if (state.game.phase !== 'live') return pop('Round not started', 'var(--mute)');
+    if (!(me()?.hp > 0)) return pop('You are out', 'var(--mute)');
+  }
+  if (reloading || Date.now() - lastShot < 400) return;
   if (ammo <= 0) { sfx.empty(); return reload(); }
   lastShot = Date.now(); ammo--;
-  const t = aim(look(video));
   sfx.shot(); restart($('#gun'), 'kick'); restart($('#muzzle'), 'on');
   $('#ammo').textContent = ammo;
-  if (!t) return;
+  const { t, error } = sight();
+  if (error) return pop(error, 'var(--red)');
+  if (!t) return pop('Miss', 'var(--mute)');
   if (solo) return soloHit(t);
   const r = resolve(t);
-  r.target ? send({ t: 'hit', target: r.target.id, zone: t.zone }) : pop(r.note, 'var(--mute)');
+  r.note ? pop(r.note, 'var(--mute)') : send({ t: 'hit', target: r.target?.id, team: r.side, zone: t.zone });
 }
 function soloHit(t) {
   const names = Object.entries(local).filter(([, s]) => s).map(([k, s]) => [k, similarity(t, s)]).sort((a, b) => b[1] - a[1]);
@@ -137,7 +193,7 @@ async function scan(id, view) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   for (let n = 3; n; n--) { $('#banner').textContent = `Scanning ${view} in ${n}…`; sfx.beep(); await wait(1000); }
   const got = [];
-  for (let i = 0; i < 8; i++) { const d = main(look(video)); if (d?.torso) got.push(d); await wait(150); }
+  for (let i = 0; i < 8; i++) { try { const d = main(look(video)); if (d?.torso) got.push(d); } catch (e) { console.error(e); } await wait(150); }
   scanning = null; $('#guide').hidden = true;
   if (got.length < 3) { $('#banner').textContent = ''; pop('No one found. Try again', 'var(--red)'); }
   else {
@@ -159,12 +215,15 @@ async function scan(id, view) {
 function render() {
   const g = state.game, p = me();
   $('#lobby').hidden = !!scanning || g.phase !== 'lobby';
-  $('#scanlist').innerHTML = state.players.map(x =>
+  const scans = g.mode === 'scan';
+  $('#lobbytitle').textContent = scans ? 'Scan the players' : 'You are in';
+  $('#lobbyhelp').textContent = scans ? 'Point at a player. Fit their whole body in view, front then back.' : g.mode === 'duel' ? '1 v 1: any person you hit counts.' : `Teams: you are ${myTeam}. Shoot the other colour.`;
+  $('#scanlist').innerHTML = !scans ? '' : state.players.map(x =>
     `<div class="row"><b class="${x.team}-t">${esc(x.name)}${x.id === pid ? ' (you)' : ''}</b>
      <button class="btn ghost sm" data-id="${esc(x.id)}" data-view="front">Front ${x.sig?.front ? '✓' : ''}</button>
      <button class="btn ghost sm" data-id="${esc(x.id)}" data-view="back">Back ${x.sig?.back ? '✓' : ''}</button></div>`).join('');
   const hp = p?.hp ?? 100;
-  $('#hptext').textContent = `${p?.name || ''} ${hp} HP`;
+  $('#hptext').textContent = `${p?.name || ''} · ${(p?.team || myTeam).toUpperCase()} · ${hp} HP`;
   $('#hp i').style.transform = `scaleX(${hp / 100})`;
   $('#sr').textContent = g.score.red; $('#sb').textContent = g.score.blue;
   if (!scanning) $('#banner').textContent =
@@ -180,7 +239,11 @@ $('#reload').onclick = reload;
 
 function loop() {
   const t0 = performance.now();
-  if (!scanning && !document.hidden) $('#ret').classList.toggle('lock', !!aim(look(video)));
+  if (!scanning && !document.hidden) {
+    const { t, people, error } = sight();
+    $('#ret').classList.toggle('lock', !!t);
+    $('#see').textContent = error || (t ? state.game.mode === 'duel' ? `ON TARGET: ${t.zone}` : `ON TARGET: ${t.team || 'no team colour'} ${t.zone}` : people ? `${people} seen, aim at them` : 'No person seen');
+  }
   detectMs = performance.now() - t0;
   if (ends && state.game.phase === 'live') $('#clock').textContent = clock(ends - Date.now());
   // slower phones automatically check less often

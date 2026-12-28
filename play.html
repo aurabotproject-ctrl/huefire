@@ -9,10 +9,10 @@
     <div style="text-align:center"><div><span class="red-t" id="sr">0</span> &nbsp;<span id="clock"></span>&nbsp; <span class="blue-t" id="sb">0</span></div><div id="banner"></div></div>
     <div style="width:28vw;text-align:right">Ammo <span id="ammo">12</span></div>
   </div>
-  <button id="reload">RELOAD</button><button id="fire">FIRE</button>
+  <div id="see"></div><button id="restart" class="btn" hidden>Restart camera</button><button id="reload">RELOAD</button><button id="fire">FIRE</button>
 </div>
 <div id="guide" class="guide" hidden></div>
-<div id="lobby" class="sheet" hidden><h2>Scan the players</h2><p class="mute">Point at a player. Fit their whole body in view, front then back.</p><div id="scanlist"></div><p class="mute">The host starts the match on the TV.</p></div>
+<div id="lobby" class="sheet" hidden><h2 id="lobbytitle">You are in</h2><p id="lobbyhelp" class="mute"></p><div id="scanlist"></div><p class="mute">The host starts the match on the TV.</p></div>
 <div id="solo" class="sheet see" hidden><div class="row">
   <button class="btn sm" data-solo="red" data-view="front">A front</button><button class="btn sm" data-solo="red" data-view="back">A back</button>
   <button class="btn sm ghost" data-solo="blue" data-view="front">B front</button><button class="btn sm ghost" data-solo="blue" data-view="back">B back</button></div></div>
@@ -21,7 +21,7 @@
     <input id="name" placeholder="Your name" maxlength="14"><input id="room" placeholder="CODE" maxlength="4" size="5" autocapitalize="characters">
     <button class="btn red" data-team="red">Red shirt</button><button class="btn blue ghost" data-team="blue">Blue shirt</button>
   </div>
-  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p>
+  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p><small class="mute">version 3</small>
 </div>
 <div id="rotate">Turn your phone sideways</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>

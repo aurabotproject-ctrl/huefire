@@ -5,9 +5,11 @@ const POINTS = { head: 25, body: 10, limb: 5 }, DAMAGE = { head: 50, body: 25, l
 const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const room = sessionStorage.hfRoom ||= Array.from({ length: 4 }, () => letters[Math.random() * letters.length | 0]).join('');
 const conns = {}, players = {}, streams = {}, watching = new Set();
-const game = { phase: 'lobby', round: 0, rounds: 3, secs: 120, ends: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null };
+const game = { mode: 'duel', pool: { red: 0, blue: 0 }, max: 100, phase: 'lobby', round: 0, rounds: 3, secs: 120, ends: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null };
 const list = () => Object.values(players);
 const team = t => list().filter(p => p.team === t);
+const online = () => list().filter(p => p.online);
+const canStart = () => game.mode === 'duel' ? online().length === 2 : ['red', 'blue'].every(t => team(t).some(p => p.online));
 
 const link = new URL('play.html?room=' + room, location.href).href;
 $('#code').textContent = room;
@@ -50,7 +52,7 @@ function onMessage(c, m) {
     p.sig = { ...p.sig, [m.view]: m.data };
     changed();
   }
-  if (m.t === 'hit') hit(me, players[m.target], m.zone);
+  if (m.t === 'hit') game.mode === 'teams' ? teamHit(me, m.team, m.zone) : hit(me, players[m.target], m.zone);
 }
 
 function hit(a, b, zone) {
@@ -70,6 +72,24 @@ function hit(a, b, zone) {
   changed();
 }
 
+// Teams mode: each side shares one pool of health
+function teamHit(a, side, zone) {
+  if (game.phase !== 'live' || !['red', 'blue'].includes(side) || !DAMAGE[zone] || side === a.team || a.hp <= 0 || game.pool[side] <= 0) return;
+  if (Date.now() - (a.lastHit || 0) < 300) return;
+  a.lastHit = Date.now();
+  game.pool[side] = Math.max(0, game.pool[side] - DAMAGE[zone]);
+  a.hits++;
+  game.score[a.team] += POINTS[zone];
+  const ko = game.pool[side] === 0;
+  if (ko) { a.kills++; game.score[a.team] += KO; }
+  team(side).forEach(p => { p.hp = Math.ceil(100 * game.pool[side] / game.max); conns[p.id]?.send({ t: 'hurt', by: a.name }); });
+  conns[a.id]?.send({ t: 'confirm', zone, ko, name: side + ' team', dmg: DAMAGE[zone] });
+  feed(`<span class="${a.team}-t">${esc(a.name)}</span> ${zone === 'head' ? 'headshot' : 'hit'} the <span class="${side}-t">${side} team</span>`);
+  sfx[ko ? 'down' : 'hit']();
+  if (ko) return endRound(a.team);
+  changed();
+}
+
 function feed(html) {
   const d = document.createElement('div'); d.innerHTML = html;
   $('#feed').prepend(d);
@@ -80,6 +100,14 @@ function startRound() {
   unlockAudio();
   if (game.phase === 'matchEnd') return reset();
   if (!['lobby', 'roundEnd'].includes(game.phase)) return;
+  if (game.phase === 'lobby') {
+    if (!canStart()) return;
+    list().forEach(p => { if (!p.online) delete players[p.id]; });
+    // 1 v 1: put the two players on opposite sides
+    if (game.mode === 'duel') { const [x, y] = list(); if (x.team === y.team) y.team = x.team === 'red' ? 'blue' : 'red'; }
+  }
+  game.max = 100 * Math.max(team('red').length, team('blue').length);
+  game.pool = { red: game.max, blue: game.max };
   game.round++; game.score = { red: 0, blue: 0 };
   list().forEach(p => p.hp = 100);
   game.phase = 'countdown'; game.ends = Date.now() + 5000;
@@ -141,11 +169,12 @@ function render() {
   $('#lobby').hidden = !lobby; $('#match').hidden = lobby;
   for (const t of ['red', 'blue']) {
     $('#list-' + t).innerHTML = team(t).map(p =>
-      `<div class="pl"><b>${esc(p.name)}</b><span class="mute">${p.online ? '' : 'offline · '}${p.sig?.front ? 'front ✓' : 'front –'} · ${p.sig?.back ? 'back ✓' : 'back –'}</span></div>`).join('') || '<p class="mute">Waiting for players</p>';
+      `<div class="pl"><b>${esc(p.name)}</b><span class="mute">${p.online ? '' : 'offline · '}${game.mode !== 'scan' ? 'ready' : `${p.sig?.front ? 'front ✓' : 'front –'} · ${p.sig?.back ? 'back ✓' : 'back –'}`}</span></div>`).join('') || '<p class="mute">Waiting for players</p>';
     $('#score-' + t).textContent = game.score[t];
     $('#wins-' + t).textContent = '●'.repeat(game.wins[t]) || ' ';
   }
-  $('#start').disabled = !(team('red').length && team('blue').length);
+  $('#start').disabled = !canStart();
+  $('#hint').textContent = { duel: 'Exactly two players. Any person you hit counts.', teams: 'Red and blue shirts. Each team shares health.', scan: 'Red and blue shirts. Scan each player for individual health.' }[game.mode];
   $('#roundno').textContent = `Round ${game.round} of ${game.rounds}`;
   $('#cards').innerHTML = list().map(p =>
     `<div class="panel card ${p.team === 'blue' ? 'b' : ''} ${p.hp ? '' : 'out'} ${watching.has(p.id) ? 'watch' : ''}" data-id="${esc(p.id)}">
@@ -156,7 +185,7 @@ function render() {
   if (over) {
     const w = game.winner;
     big.style.backgroundImage = w ? `url(img-${w}win.jpg)` : '';
-    $('#bigtext').textContent = w ? w + ' wins' : 'Draw';
+    $('#bigtext').textContent = w ? (game.mode === 'duel' && team(w)[0] ? team(w)[0].name : w) + ' wins' : 'Draw';
     $('#bigtext').className = 'huge ' + (w ? w + '-t' : '');
     $('#bigsub').textContent = (game.phase === 'matchEnd' ? 'Match over' : `Round ${game.round}`) + ` · rounds ${game.wins.red} – ${game.wins.blue}`;
     $('#next').textContent = game.phase === 'matchEnd' ? 'New match' : 'Next round';
@@ -180,6 +209,7 @@ setInterval(() => {
 }, 1000);
 
 $('#start').onclick = startRound;
+$('#mode').onchange = e => { game.mode = e.target.value; changed(); };
 $('#next').onclick = startRound;
 $('#end').onclick = () => game.phase === 'live' && endRound();
 $('#quit').onclick = reset;

@@ -16,13 +16,18 @@ A browser camera-tag game for teens and adults. Each phone is a player's camera 
 
 Libraries (CDN): MediaPipe tasks-vision 0.10.14 (pose_landmarker_lite), PeerJS 1.5.5 (free public broker, WebRTC), qrcode-generator 1.4.4.
 
+## Modes (picked on the TV)
+- **1 v 1** (default): exactly two players, any detected person hit counts for the opponent. No colour or scan needed.
+- **Teams**: shirt colour decides the team, each team shares one health pool (100 x larger team size).
+- **Teams + scans**: individual health, players matched from front/back scans.
+
 ## Rules
 - 100 HP. Head 50 damage, body 25, limb 15.
 - Team points: head 25, body 10, limb 5, knockout bonus 50.
 - Knocked out = out until the next round. Round ends when a team is all out or time is up (most points wins). Best of 1, 3 or 5.
 - 12 shots per magazine, 0.4 s between shots, 1.2 s reload. No friendly fire.
 
-## How a hit is decided
+## How a hit is decided (steps 3 to 4 depend on the mode)
 1. On FIRE, detect poses in the current camera frame.
 2. Is the screen centre on a head, body or limb?
 3. Torso colour says red or blue.
@@ -30,7 +35,7 @@ Libraries (CDN): MediaPipe tasks-vision 0.10.14 (pose_landmarker_lite), PeerJS 1
 5. The phone sends `hit` to the hub, which checks it and applies damage.
 
 ## Messages
-Phone to hub: `join {pid,name,team}`, `scan {id,view,data}`, `hit {target,zone}`, `ping`.
+Phone to hub: `join {pid,name,team}`, `scan {id,view,data}`, `hit {target,team,zone}`, `ping`.
 Hub to phone: `state {game,players}`, `hurt {by}`, `confirm {name,zone,dmg,ko}`, `video {on}`.
 Live view: the phone calls the hub with its camera stream only while the TV is showing it.
 
@@ -45,7 +50,7 @@ Art (included): img-logo.png, img-bg.jpg, img-gun.png, img-redwin.jpg, img-bluew
 4. On iPhone use Safari and allow the camera.
 
 ## Status
-Version 1. Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
+Version 3 (fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
 NOT yet tested: real phones, real person detection, real shirt colours, iPhone Safari, TV browser.
 
 ## Ideas for next

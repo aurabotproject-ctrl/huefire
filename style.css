@@ -77,3 +77,5 @@ body.play{overflow:hidden;background:#000;user-select:none;-webkit-user-select:n
 .big{text-shadow:0 4px 18px #000}
 .big .huge.red-t,.big .huge.blue-t{font-size:clamp(40px,8vw,130px)}
 .huge{text-transform:uppercase}
+#see{position:absolute;left:50%;top:calc(50% + 42px);transform:translateX(-50%);white-space:nowrap;font:700 13px var(--head);text-transform:uppercase;background:#000a;padding:3px 10px;border-radius:6px}
+#restart{position:absolute;left:50%;top:30%;transform:translateX(-50%)}

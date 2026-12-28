@@ -7,7 +7,9 @@
     <div class="panel team"><h2 class="red-t">Red team</h2><div id="list-red"></div></div>
     <div class="panel team b"><h2 class="blue-t">Blue team</h2><div id="list-blue"></div></div>
   </div>
-  <div class="row" style="margin-top:20px">
+  <p id="hint" class="mute" style="text-align:center;margin-top:16px"></p>
+  <div class="row" style="margin-top:8px">
+    <label>Mode <select id="mode"><option value="duel">1 v 1</option><option value="teams">Teams</option><option value="scan">Teams + scans</option></select></label>
     <label>Rounds <select id="rounds"><option>1</option><option selected>3</option><option>5</option></select></label>
     <label>Length <select id="secs"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="180">3 min</option><option value="300">5 min</option></select></label>
     <button id="start" class="btn" disabled>Start match</button>
