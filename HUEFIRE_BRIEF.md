@@ -25,7 +25,9 @@ Libraries (CDN): MediaPipe tasks-vision 0.10.14 (pose_landmarker_lite), PeerJS 1
 ## Rules
 - 100 HP. Head 50 damage, body 25, limb 15.
 - Team points: head 25, body 10, limb 5, knockout bonus 50.
-- Respawn (TV setting: off, 5 s, 10 s): off = out until the next round; on = back with full health and 2 s protection, and the round ends on time.
+- Respawn (TV setting: off, 5 s, 10 s): off = out until the next round; on = back with full health and the grace period, and the round ends on time.
+- Grace period (TV setting: off, 3, 5 default, 10 s): after being hit, a player can't shoot or be hit while a countdown runs. In Teams mode it covers the whole team.
+- Night mode (TV setting): phone torches on while scanning and during rounds, where the browser allows it.
 - A rejoin with the same name takes back the old player. In scan mode an unclear match does no damage.
 - With respawn off: knocked out = out until the next round. Round ends when a team is all out or time is up (most points wins). Best of 1, 3 or 5.
 - 12 shots per magazine, 0.4 s between shots, 1.2 s manual reload (empty gun only clicks). No friendly fire.
@@ -54,7 +56,7 @@ Art (included): img-logo.png, img-bg.jpg, img-gun.png, img-redwin.jpg, img-bluew
 4. On iPhone use Safari and allow the camera.
 
 ## Status
-Version 9 (manual reload and new click and reload sounds, not yet heard on a phone; version 8: 1 player test: every detected person can be shot, effect buttons, detection time in ms; untested on a phone; version 7: TV recording, tested in simulation only; version 6: respawn, rejoin and scan-match fixes, tested in simulation only; version 5: fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
+Version 11 (night mode, torch untested on real phones; version 10: grace period, rules tested in simulation only; version 9: manual reload and new click and reload sounds, not yet heard on a phone; version 8: 1 player test: every detected person can be shot, effect buttons, detection time in ms; untested on a phone; version 7: TV recording, tested in simulation only; version 6: respawn, rejoin and scan-match fixes, tested in simulation only; version 5: fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
 NOT yet tested: real phones, real person detection, real shirt colours, iPhone Safari, TV browser.
 
 ## Ideas for next

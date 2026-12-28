@@ -6,7 +6,7 @@ const POINTS = { head: 25, body: 10, limb: 5 }, DAMAGE = { head: 50, body: 25, l
 const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const room = sessionStorage.hfRoom ||= Array.from({ length: 4 }, () => letters[Math.random() * letters.length | 0]).join('');
 const conns = {}, players = {}, streams = {}, watching = new Set();
-const game = { mode: 'duel', pool: { red: 0, blue: 0 }, max: 100, phase: 'lobby', round: 0, rounds: 3, secs: 120, respawn: 0, safe: {}, ends: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null };
+const game = { mode: 'duel', pool: { red: 0, blue: 0 }, max: 100, phase: 'lobby', round: 0, rounds: 3, secs: 120, respawn: 0, grace: 5, night: false, ends: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null };
 const list = () => Object.values(players);
 const team = t => list().filter(p => p.team === t);
 const online = () => list().filter(p => p.online);
@@ -71,12 +71,13 @@ function onMessage(c, m) {
 }
 
 function hit(a, b, zone) {
-  if (game.phase !== 'live' || !b || !DAMAGE[zone] || a.team === b.team || a.hp <= 0 || b.hp <= 0) return;
+  if (game.phase !== 'live' || !b || !DAMAGE[zone] || a.team === b.team || a.hp <= 0 || b.hp <= 0 || Date.now() < a.safeUntil) return;
   if (Date.now() - (a.lastHit || 0) < 300) return;
   a.lastHit = Date.now();
-  if (Date.now() < b.safeUntil) return conns[a.id]?.send({ t: 'note', text: b.name + ' just respawned' });
+  if (Date.now() < b.safeUntil) return conns[a.id]?.send({ t: 'note', text: b.name + ' is protected' });
   b.hp = Math.max(0, b.hp - DAMAGE[zone]);
   a.hits++;
+  b.safeUntil = Date.now() + game.grace * 1000;
   game.score[a.team] += POINTS[zone];
   conns[b.id]?.send({ t: 'hurt', by: a.name });
   const ko = b.hp === 0;
@@ -90,12 +91,13 @@ function hit(a, b, zone) {
 
 // Teams mode: each side shares one pool of health
 function teamHit(a, side, zone) {
-  if (game.phase !== 'live' || !['red', 'blue'].includes(side) || !DAMAGE[zone] || side === a.team || a.hp <= 0 || game.pool[side] <= 0) return;
+  if (game.phase !== 'live' || !['red', 'blue'].includes(side) || !DAMAGE[zone] || side === a.team || a.hp <= 0 || game.pool[side] <= 0 || Date.now() < a.safeUntil) return;
   if (Date.now() - (a.lastHit || 0) < 300) return;
   a.lastHit = Date.now();
-  if (Date.now() < game.safe[side]) return conns[a.id]?.send({ t: 'note', text: side + ' team just respawned' });
+  if (team(side).some(p => Date.now() < p.safeUntil)) return conns[a.id]?.send({ t: 'note', text: side + ' team is protected' });
   game.pool[side] = Math.max(0, game.pool[side] - DAMAGE[zone]);
   a.hits++;
+  team(side).forEach(p => p.safeUntil = Date.now() + game.grace * 1000);
   game.score[a.team] += POINTS[zone];
   const ko = game.pool[side] === 0;
   if (ko) { a.kills++; game.score[a.team] += KO; }
@@ -128,7 +130,6 @@ function startRound() {
   game.pool = { red: game.max, blue: game.max };
   game.round++; game.score = { red: 0, blue: 0 };
   list().forEach(p => Object.assign(p, { hp: 100, downUntil: 0, safeUntil: 0 }));
-  game.safe = {};
   game.phase = 'countdown'; game.ends = Date.now() + 5000;
   $('#feed').innerHTML = '';
   changed();
@@ -155,7 +156,7 @@ function reset() {
 
 function broadcast() {
   const msg = { t: 'state', game: { ...game, left: Math.max(0, game.ends - Date.now()), rec: recording() },
-    players: list().map(({ id, name, team, hp, kills, hits, sig, online, downUntil }) => ({ id, name, team, hp, kills, hits, sig, online, back: Math.max(0, (downUntil || 0) - Date.now()) })) };
+    players: list().map(({ id, name, team, hp, kills, hits, sig, online, downUntil, safeUntil }) => ({ id, name, team, hp, kills, hits, sig, online, back: Math.max(0, (downUntil || 0) - Date.now()), safe: Math.max(0, (safeUntil || 0) - Date.now()) })) };
   Object.values(conns).forEach(c => c.open && c.send(msg));
 }
 function changed() { render(); broadcast(); }
@@ -230,13 +231,13 @@ function render() {
   $('#next').hidden = !over;
 }
 
-// Bring knocked-out players back, with 2 seconds of protection
+// Bring knocked-out players back, with a grace period
 function revive() {
   const now = Date.now(), due = list().filter(p => p.downUntil && now >= p.downUntil);
   if (!due.length) return;
   for (const p of due) {
-    Object.assign(p, { hp: 100, downUntil: 0, safeUntil: now + 2000 });
-    if (game.mode === 'teams') { game.pool[p.team] = game.max; game.safe[p.team] = now + 2000; }
+    Object.assign(p, { hp: 100, downUntil: 0, safeUntil: now + game.grace * 1000 });
+    if (game.mode === 'teams') game.pool[p.team] = game.max;
   }
   changed();
 }
@@ -271,6 +272,8 @@ $('#record').onclick = () => {
 };
 $('#rounds').onchange = e => game.rounds = +e.target.value;
 $('#respawn').onchange = e => game.respawn = +e.target.value;
+$('#grace').onchange = e => game.grace = +e.target.value;
+$('#night').onchange = e => { game.night = e.target.value === '1'; changed(); };
 $('#secs').onchange = e => game.secs = +e.target.value;
 $('#cards').onclick = e => { const c = e.target.closest('.card'); if (c) toggleWatch(c.dataset.id); };
 $('#all').onclick = () => {

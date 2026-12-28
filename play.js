@@ -8,7 +8,7 @@ const pid = sessionStorage.hfPid ||= Math.random().toString(36).slice(2, 10);
 const video = $('#cam');
 let peer, conn, call, stream, myTeam = 'red', myName = '', room = (q.get('room') || '').toUpperCase();
 let state = { game: { phase: 'lobby', score: { red: 0, blue: 0 } }, players: [] };
-let ammo = 12, lastShot = 0, reloading = false, scanning = null, ends = 0, detectMs = 0, backAt = 0;
+let ammo = 12, lastShot = 0, reloading = false, scanning = null, ends = 0, detectMs = 0, backAt = 0, safeAt = 0;
 const local = { red: null, blue: null }; // solo test scans
 
 const me = () => state.players.find(p => p.id === pid);
@@ -101,7 +101,7 @@ function onMessage(m) {
     const before = state.game.phase;
     const wasOut = me()?.hp === 0;
     $('#rec').hidden = !m.game.rec;
-    state = m; backAt = me()?.back ? Date.now() + me().back : 0; ends = Date.now() + m.game.left;
+    state = m; safeAt = me()?.safe ? Date.now() + me().safe : 0; backAt = me()?.back ? Date.now() + me().back : 0; ends = Date.now() + m.game.left;
     myTeam = me()?.team || myTeam;
     if (m.game.phase === 'countdown' && before !== 'countdown') { ammo = 12; sfx.beep(); }
     if (m.game.phase === 'live' && before === 'countdown') sfx.go();
@@ -199,9 +199,35 @@ function sight() {
   } catch (e) { console.error(e); return { error: 'Detection error: ' + e.message }; }
 }
 
+// After being shot: a countdown to get to safety, with no shooting either way
+const graceLeft = () => (solo ? soloHp > 0 : state.game.phase === 'live' && me()?.hp > 0) ? Math.max(0, Math.ceil((safeAt - Date.now()) / 1000)) : 0;
+setInterval(() => {
+  const s = graceLeft();
+  $('#grace').hidden = !s;
+  if (s) $('#grace').textContent = `Get to safety! ${s}`;
+}, 100);
+
+// Night mode: torch on while scanning and during rounds. A restarted camera is a new track, so keep checking
+let soloTorch = false, torchTrack = null, torchOn = false, torchWarned = null;
+function syncTorch() {
+  const track = stream?.getVideoTracks()[0];
+  if (!track) return;
+  if (track !== torchTrack) { torchTrack = track; torchOn = false; }
+  const want = solo ? soloTorch : !!state.game.night && (!!scanning || ['countdown', 'live'].includes(state.game.phase));
+  if (want === torchOn) return;
+  if (!track.getCapabilities?.().torch) {
+    if (want && torchWarned !== track) { torchWarned = track; pop('This browser cannot control the torch', 'var(--red)'); }
+    return;
+  }
+  torchOn = want;
+  track.applyConstraints({ advanced: [{ torch: want }] }).catch(() => { torchOn = !want; });
+}
+setInterval(syncTorch, 500);
+
 function fire() {
   unlockAudio();
   if (scanning || reloading || Date.now() - lastShot < 400) return;
+  if (graceLeft()) return pop('No shooting while you get to safety', 'var(--mute)');
   if (solo && !soloHp) return pop('You are out', 'var(--mute)');
   if (ammo <= 0) { sfx.empty(); return pop('Empty: press reload', 'var(--acc)'); }
   lastShot = Date.now(); ammo--;
@@ -247,15 +273,16 @@ function setSoloHp(hp) {
   document.querySelectorAll('#hp .segbar *').forEach(e => e.style.transform = `scaleX(${soloHp / 100})`);
   $('#hud').classList.toggle('low', soloHp > 0 && soloHp <= 30);
   $('#banner').textContent = soloHp ? '' : 'You are out. Back in 3';
-  if (!soloHp) reviveTimer = setTimeout(() => { ammo = 12; $('#ammo').textContent = ammo; setSoloHp(100); sfx.go(); pop('You are back', 'var(--acc)'); }, 3000);
+  if (!soloHp) reviveTimer = setTimeout(() => { ammo = 12; $('#ammo').textContent = ammo; setSoloHp(100); safeAt = Date.now() + 5000; sfx.go(); pop('You are back', 'var(--acc)'); }, 3000);
 }
 const tests = {
-  hurt: () => { if (!soloHp) return; hurtFx(); pop('Hit by Test', 'var(--red)'); setSoloHp(soloHp - 25); },
-  low: () => { hurtFx(); setSoloHp(25); },
+  torch: () => { soloTorch = !soloTorch; syncTorch(); },
+  hurt: () => { if (!soloHp) return; hurtFx(); pop('Hit by Test', 'var(--red)'); setSoloHp(soloHp - 25); safeAt = Date.now() + 5000; },
+  low: () => { hurtFx(); setSoloHp(25); safeAt = Date.now() + 5000; },
   out: () => { hurtFx(); sfx.down(); setSoloHp(0); },
   head: () => { hitMarker(false); sfx.hit(); pop('-50 head', 'var(--acc)'); },
   ko: () => { hitMarker(true); sfx.down(); pop('KO Test', '#fff'); },
-  reset: () => { dummyHp = 100; ammo = 12; $('#ammo').textContent = ammo; setSoloHp(100); }
+  reset: () => { safeAt = 0; dummyHp = 100; ammo = 12; $('#ammo').textContent = ammo; setSoloHp(100); }
 };
 document.querySelectorAll('[data-test]').forEach(b => b.onclick = () => { unlockAudio(); tests[b.dataset.test](); });
 function reload() {
