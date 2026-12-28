@@ -15,13 +15,13 @@ export function unlockAudio() {
     if (ac.state !== 'running') ac.resume();
   } catch {}
 }
-function noise(dur, cutoff, vol) {
+function noise(dur, cutoff, vol, at = 0) {
   if (!ac) return;
   const buf = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = buf; f.type = 'lowpass'; f.frequency.value = cutoff; g.gain.value = vol;
-  s.connect(f).connect(g).connect(ac.destination); s.start();
+  s.connect(f).connect(g).connect(ac.destination); s.start(ac.currentTime + at);
 }
 function tone(f1, f2, dur, type = 'square', vol = .15) {
   if (!ac) return;
@@ -34,8 +34,14 @@ export const sfx = {
   shot: () => { noise(.18, 3500, .7); tone(700, 60, .18, 'sawtooth', .35); },
   hit: () => tone(900, 1500, .09),
   hurt: () => { noise(.45, 600, 1); tone(150, 40, .5, 'square', .4); tone(1100, 250, .25, 'sawtooth', .2); },
-  empty: () => tone(140, 120, .05),
-  reload: () => tone(250, 600, .25, 'triangle'),
+  empty: () => { noise(.025, 6000, .8); noise(.02, 2500, .5, .045); }, // dry click
+  // magazine out, rounds fed in, magazine seated, slide racked (fits the 1.2 s reload)
+  reload: () => {
+    noise(.05, 3000, .7); noise(.12, 900, .4, .06);
+    for (let i = 0; i < 5; i++) noise(.03, 4500, .45, .28 + i * .08);
+    noise(.09, 1200, 1, .74);
+    noise(.06, 5000, .7, .96); noise(.07, 2200, 1, 1.08);
+  },
   beep: () => tone(660, 660, .15, 'sine', .25),
   go: () => tone(880, 1320, .5, 'square', .2),
   down: () => tone(500, 60, .8, 'triangle', .3)

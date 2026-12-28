@@ -203,7 +203,7 @@ function fire() {
   unlockAudio();
   if (scanning || reloading || Date.now() - lastShot < 400) return;
   if (solo && !soloHp) return pop('You are out', 'var(--mute)');
-  if (ammo <= 0) { sfx.empty(); return reload(); }
+  if (ammo <= 0) { sfx.empty(); return pop('Empty: press reload', 'var(--acc)'); }
   lastShot = Date.now(); ammo--;
   $('#ammo').textContent = ammo;
   shotFx();
