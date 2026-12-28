@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090c12"><title>HUEFIRE</title><link rel="stylesheet" href="style.css"><link rel="icon" href="img-icon.png"><link rel="apple-touch-icon" href="img-icon.png"></head>
+<body class="play">
+<video id="cam" autoplay muted playsinline></video>
+<div id="hud" hidden>
+  <div id="flash"></div><div id="ret"></div><div id="muzzle"></div>
+  <img id="gun" src="img-gun.png" alt="" onerror="this.onerror=null;this.src='gun.svg'">
+  <div id="top">
+    <div id="hp"><div id="hptext"></div><div class="bar"><i></i></div></div>
+    <div style="text-align:center"><div><span class="red-t" id="sr">0</span> &nbsp;<span id="clock"></span>&nbsp; <span class="blue-t" id="sb">0</span></div><div id="banner"></div></div>
+    <div style="width:28vw;text-align:right">Ammo <span id="ammo">12</span></div>
+  </div>
+  <button id="reload">RELOAD</button><button id="fire">FIRE</button>
+</div>
+<div id="guide" class="guide" hidden></div>
+<div id="lobby" class="sheet" hidden><h2>Scan the players</h2><p class="mute">Point at a player. Fit their whole body in view, front then back.</p><div id="scanlist"></div><p class="mute">The host starts the match on the TV.</p></div>
+<div id="solo" class="sheet see" hidden><div class="row">
+  <button class="btn sm" data-solo="red" data-view="front">A front</button><button class="btn sm" data-solo="red" data-view="back">A back</button>
+  <button class="btn sm ghost" data-solo="blue" data-view="front">B front</button><button class="btn sm ghost" data-solo="blue" data-view="back">B back</button></div></div>
+<div id="join" class="sheet"><img class="logoimg" src="img-logo.png" alt="HUEFIRE" onerror="this.outerHTML='<div class=logo>HUEFIRE</div>'">
+  <div id="joinfields" class="row">
+    <input id="name" placeholder="Your name" maxlength="14"><input id="room" placeholder="CODE" maxlength="4" size="5" autocapitalize="characters">
+    <button class="btn red" data-team="red">Red shirt</button><button class="btn blue ghost" data-team="blue">Blue shirt</button>
+  </div>
+  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p>
+</div>
+<div id="rotate">Turn your phone sideways</div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script type="module" src="play.js"></script></body></html>

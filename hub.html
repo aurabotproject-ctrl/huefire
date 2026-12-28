@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090c12"><title>HUEFIRE hub</title><link rel="stylesheet" href="style.css"><link rel="icon" href="img-icon.png"><link rel="apple-touch-icon" href="img-icon.png"></head>
+<body>
+<section id="lobby" class="wrap">
+  <div class="center" style="min-height:auto"><img class="logoimg" src="img-logo.png" alt="HUEFIRE" onerror="this.outerHTML='<div class=logo>HUEFIRE</div>'"></div>
+  <div class="lobby">
+    <div class="panel"><div id="qr"></div><div id="code" class="code"></div><p id="status" class="mute" style="text-align:center">Connecting…</p><p style="text-align:center"><a id="link" class="mute" target="_blank">Join link</a></p></div>
+    <div class="panel team"><h2 class="red-t">Red team</h2><div id="list-red"></div></div>
+    <div class="panel team b"><h2 class="blue-t">Blue team</h2><div id="list-blue"></div></div>
+  </div>
+  <div class="row" style="margin-top:20px">
+    <label>Rounds <select id="rounds"><option>1</option><option selected>3</option><option>5</option></select></label>
+    <label>Length <select id="secs"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="180">3 min</option><option value="300">5 min</option></select></label>
+    <button id="start" class="btn" disabled>Start match</button>
+  </div>
+</section>
+<section id="match" class="wrap" hidden>
+  <div class="score">
+    <div class="red-t"><h2>Red</h2><b id="score-red">0</b><div id="wins-red"></div></div>
+    <div><div id="roundno" class="head mute"></div><div id="clock" class="clock">0:00</div></div>
+    <div class="blue-t"><h2>Blue</h2><b id="score-blue">0</b><div id="wins-blue"></div></div>
+  </div>
+  <p class="mute" style="text-align:center">Click a player to show or hide their live view</p>
+  <div id="videos"></div><div id="cards" class="cards"></div><div id="feed" class="panel"></div>
+  <div class="row" style="margin-top:12px"><button id="all" class="btn ghost sm">All views on/off</button><button id="end" class="btn ghost sm">End round now</button><button id="quit" class="btn ghost sm">Back to lobby</button></div>
+</section>
+<div id="big" class="big" hidden><div id="bigtext" class="huge"></div><h2 id="bigsub"></h2><button id="next" class="btn" hidden></button></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script type="module" src="hub.js"></script></body></html>
