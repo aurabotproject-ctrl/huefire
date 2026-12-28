@@ -11,7 +11,7 @@
     <div id="mid" class="box"><div class="scores"><b class="red-t num" id="sr">0</b><span id="clock">--:--</span><b class="blue-t num" id="sb">0</b></div><div id="banner"></div></div>
     <div id="am" class="box"><div class="lbl">Ammo</div><b id="ammo" class="num">12</b><div id="pips"></div></div>
   </div>
-  <div id="see"></div><button id="restart" class="btn" hidden>Restart camera</button><button id="reload">RELOAD</button><button id="fire">FIRE</button>
+  <div id="see"></div><div id="rec" hidden style="position:absolute;left:50%;bottom:8px;transform:translateX(-50%);color:#FF3B55;font-weight:700">● Recording</div><button id="restart" class="btn" hidden>Restart camera</button><button id="reload">RELOAD</button><button id="fire">FIRE</button>
 </div>
 <div id="guide" class="guide" hidden></div>
 <div id="lobby" class="sheet" hidden><h2 id="lobbytitle">You are in</h2><p id="lobbyhelp" class="mute"></p><div id="scanlist"></div><p class="mute">The host starts the match on the TV.</p></div>
@@ -23,7 +23,7 @@
     <input id="name" placeholder="Your name" maxlength="14"><input id="room" placeholder="CODE" maxlength="4" size="5" autocapitalize="characters">
     <button class="btn red" data-team="red">Red shirt</button><button class="btn blue ghost" data-team="blue">Blue shirt</button>
   </div>
-  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p><small class="mute">version 5</small>
+  <button id="go" class="btn">Join game</button><p id="msg" class="mute"></p><small class="mute">version 7</small>
 </div>
 <div id="rotate">Turn your phone sideways</div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>

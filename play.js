@@ -8,7 +8,7 @@ const pid = sessionStorage.hfPid ||= Math.random().toString(36).slice(2, 10);
 const video = $('#cam');
 let peer, conn, call, stream, myTeam = 'red', myName = '', room = (q.get('room') || '').toUpperCase();
 let state = { game: { phase: 'lobby', score: { red: 0, blue: 0 } }, players: [] };
-let ammo = 12, lastShot = 0, reloading = false, scanning = null, ends = 0, detectMs = 0;
+let ammo = 12, lastShot = 0, reloading = false, scanning = null, ends = 0, detectMs = 0, backAt = 0;
 const local = { red: null, blue: null }; // solo test scans
 
 const me = () => state.players.find(p => p.id === pid);
@@ -99,12 +99,16 @@ function onMessage(m) {
   if (m.t === 'state') {
     heard = Date.now();
     const before = state.game.phase;
-    state = m; ends = Date.now() + m.game.left;
+    const wasOut = me()?.hp === 0;
+    $('#rec').hidden = !m.game.rec;
+    state = m; backAt = me()?.back ? Date.now() + me().back : 0; ends = Date.now() + m.game.left;
     myTeam = me()?.team || myTeam;
     if (m.game.phase === 'countdown' && before !== 'countdown') { ammo = 12; sfx.beep(); }
     if (m.game.phase === 'live' && before === 'countdown') sfx.go();
     render();
+    if (wasOut && before === 'live' && m.game.phase === 'live' && me()?.hp > 0) { ammo = 12; $('#ammo').textContent = ammo; sfx.go(); pop('You are back', 'var(--acc)'); }
   }
+  if (m.t === 'note') pop(m.text, 'var(--mute)');
   if (m.t === 'hurt') { hurtFx(); pop('Hit by ' + m.by, 'var(--red)'); }
   if (m.t === 'confirm') { hitMarker(m.ko); sfx.hit(); pop(m.ko ? 'KO ' + m.name : `-${m.dmg} ${m.name}`, m.zone === 'head' ? 'var(--acc)' : '#fff'); }
   if (m.t === 'video') setVideo(m.on);
@@ -177,9 +181,12 @@ function resolve(t) {
   if (mode === 'teams') return { side: t.team };
   const foes = state.players.filter(p => p.team === t.team && p.online);
   const scanned = foes.filter(p => p.sig).map(p => ({ p, s: similarity(t, p.sig) })).sort((a, b) => b.s - a.s);
-  let target = scanned[0]?.s > .3 ? scanned[0].p : null;
-  target ||= foes.find(p => !p.sig && p.hp > 0) || foes.find(p => p.hp > 0);
-  if (!target) return { note: 'No one to hit' };
+  const [best, next] = scanned;
+  let target = best?.s > .3 && !(next && best.s - next.s < .05) ? best.p : null;
+  // guess only when there is one possible answer
+  const unscanned = foes.filter(p => !p.sig);
+  target ||= foes.length === 1 ? foes[0] : !(best?.s > .3) && unscanned.length === 1 ? unscanned[0] : null;
+  if (!target) return { note: foes.length ? 'Not sure who that is' : 'No one to hit' };
   return target.hp > 0 ? { target } : { note: target.name + ' is already out' };
 }
 
@@ -255,6 +262,8 @@ async function scan(id, view) {
   solo ? ($('#solo').hidden = false) : render();
 }
 
+const outText = () => backAt ? `You are out. Back in ${Math.max(1, Math.ceil((backAt - Date.now()) / 1000))}` : 'You are out. Back next round.';
+
 function render() {
   const g = state.game, p = me();
   $('#lobby').hidden = !!scanning || g.phase !== 'lobby';
@@ -272,7 +281,7 @@ function render() {
   $('#hud').classList.toggle('low', g.phase === 'live' && hp > 0 && hp <= 30);
   count($('#sr'), g.score.red); count($('#sb'), g.score.blue);
   if (!scanning) $('#banner').textContent =
-    g.phase === 'live' && hp <= 0 ? 'You are out. Back next round.' :
+    g.phase === 'live' && hp <= 0 ? outText() :
     g.phase === 'countdown' ? 'Get ready!' :
     g.phase === 'roundEnd' || g.phase === 'matchEnd' ? (g.winner ? g.winner.toUpperCase() + ' WINS' : 'DRAW') : '';
 }
@@ -292,6 +301,7 @@ function loop() {
   }
   detectMs = performance.now() - t0;
   if (ends && state.game.phase === 'live') $('#clock').textContent = clock(ends - Date.now());
+  if (!scanning && backAt && state.game.phase === 'live') $('#banner').textContent = outText();
   // slower phones automatically check less often
   setTimeout(loop, Math.max(120, detectMs * 2));
 }

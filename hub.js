@@ -1,11 +1,12 @@
 // TV hub: owns the game state. Phones only report what they see.
 import { $, esc, ID_PREFIX, makePeer, clock, count, sfx, unlockAudio } from './common.js';
+import { recording, startRecording, stopRecording } from './recorder.js';
 
 const POINTS = { head: 25, body: 10, limb: 5 }, DAMAGE = { head: 50, body: 25, limb: 15 }, KO = 50;
 const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const room = sessionStorage.hfRoom ||= Array.from({ length: 4 }, () => letters[Math.random() * letters.length | 0]).join('');
 const conns = {}, players = {}, streams = {}, watching = new Set();
-const game = { mode: 'duel', pool: { red: 0, blue: 0 }, max: 100, phase: 'lobby', round: 0, rounds: 3, secs: 120, ends: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null };
+const game = { mode: 'duel', pool: { red: 0, blue: 0 }, max: 100, phase: 'lobby', round: 0, rounds: 3, secs: 120, respawn: 0, safe: {}, ends: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null };
 const list = () => Object.values(players);
 const team = t => list().filter(p => p.team === t);
 const online = () => list().filter(p => p.online);
@@ -36,10 +37,24 @@ function onMessage(c, m) {
   if (m.t === 'join') {
     c.pid = String(m.pid);
     conns[c.pid] = c;
+    const name = String(m.name).slice(0, 14) || 'Player';
+    // Same person on a new tab or browser: give them their old record back
+    if (!players[c.pid]) {
+      const old = list().find(p => (!p.online || Date.now() - p.seen > 3000) &&
+        (p.name.toLowerCase() === name.toLowerCase() || (game.mode === 'duel' && game.phase !== 'lobby' && !p.online)));
+      if (old) {
+        delete players[old.id]; conns[old.id]?.close(); delete conns[old.id]; delete streams[old.id];
+        if (watching.delete(old.id)) watching.add(c.pid);
+        players[c.pid] = Object.assign(old, { id: c.pid });
+      }
+    }
     const p = players[c.pid] ||= { id: c.pid, hp: 100, kills: 0, hits: 0, sig: null };
-    p.name = String(m.name).slice(0, 14) || 'Player';
+    p.name = name;
     if (game.phase === 'lobby' || !p.team) p.team = m.team === 'blue' ? 'blue' : 'red';
     p.online = true; p.seen = Date.now();
+    // 1 v 1 players are always on opposite sides
+    const rival = game.mode === 'duel' && list().find(x => x !== p && x.online);
+    if (rival) p.team = rival.team === 'red' ? 'blue' : 'red';
     if (watching.has(c.pid)) c.send({ t: 'video', on: true });
     return changed();
   }
@@ -59,16 +74,17 @@ function hit(a, b, zone) {
   if (game.phase !== 'live' || !b || !DAMAGE[zone] || a.team === b.team || a.hp <= 0 || b.hp <= 0) return;
   if (Date.now() - (a.lastHit || 0) < 300) return;
   a.lastHit = Date.now();
+  if (Date.now() < b.safeUntil) return conns[a.id]?.send({ t: 'note', text: b.name + ' just respawned' });
   b.hp = Math.max(0, b.hp - DAMAGE[zone]);
   a.hits++;
   game.score[a.team] += POINTS[zone];
   conns[b.id]?.send({ t: 'hurt', by: a.name });
   const ko = b.hp === 0;
-  if (ko) { a.kills++; game.score[a.team] += KO; }
+  if (ko) { a.kills++; game.score[a.team] += KO; if (game.respawn) b.downUntil = Date.now() + game.respawn * 1000; }
   conns[a.id]?.send({ t: 'confirm', zone, ko, name: b.name, dmg: DAMAGE[zone] });
   feed(`<span class="${a.team}-t">${esc(a.name)}</span> ${ko ? 'knocked out' : zone === 'head' ? 'headshot' : 'hit'} <span class="${b.team}-t">${esc(b.name)}</span>`);
   sfx[ko ? 'down' : 'hit']();
-  if (ko && !team(b.team).some(p => p.online && p.hp > 0)) return endRound(a.team);
+  if (ko && !game.respawn && !team(b.team).some(p => p.online && p.hp > 0)) return endRound(a.team);
   changed();
 }
 
@@ -77,6 +93,7 @@ function teamHit(a, side, zone) {
   if (game.phase !== 'live' || !['red', 'blue'].includes(side) || !DAMAGE[zone] || side === a.team || a.hp <= 0 || game.pool[side] <= 0) return;
   if (Date.now() - (a.lastHit || 0) < 300) return;
   a.lastHit = Date.now();
+  if (Date.now() < game.safe[side]) return conns[a.id]?.send({ t: 'note', text: side + ' team just respawned' });
   game.pool[side] = Math.max(0, game.pool[side] - DAMAGE[zone]);
   a.hits++;
   game.score[a.team] += POINTS[zone];
@@ -86,7 +103,8 @@ function teamHit(a, side, zone) {
   conns[a.id]?.send({ t: 'confirm', zone, ko, name: side + ' team', dmg: DAMAGE[zone] });
   feed(`<span class="${a.team}-t">${esc(a.name)}</span> ${zone === 'head' ? 'headshot' : 'hit'} the <span class="${side}-t">${side} team</span>`);
   sfx[ko ? 'down' : 'hit']();
-  if (ko) return endRound(a.team);
+  if (ko && !game.respawn) return endRound(a.team);
+  if (ko) team(side).forEach(p => p.downUntil = Date.now() + game.respawn * 1000);
   changed();
 }
 
@@ -109,7 +127,8 @@ function startRound() {
   game.max = 100 * Math.max(team('red').length, team('blue').length);
   game.pool = { red: game.max, blue: game.max };
   game.round++; game.score = { red: 0, blue: 0 };
-  list().forEach(p => p.hp = 100);
+  list().forEach(p => Object.assign(p, { hp: 100, downUntil: 0, safeUntil: 0 }));
+  game.safe = {};
   game.phase = 'countdown'; game.ends = Date.now() + 5000;
   $('#feed').innerHTML = '';
   changed();
@@ -124,17 +143,19 @@ function endRound(winner) {
     game.phase = 'matchEnd';
     game.winner = game.wins.red === game.wins.blue ? null : game.wins.red > game.wins.blue ? 'red' : 'blue';
   }
+  // keep a few seconds of the result screen, then finish the video
+  if (game.phase === 'matchEnd') setTimeout(() => { if (game.phase !== 'live') { stopRecording(); broadcast(); } }, 3000);
   sfx.go(); changed();
 }
 function reset() {
   Object.assign(game, { phase: 'lobby', round: 0, score: { red: 0, blue: 0 }, wins: { red: 0, blue: 0 }, winner: null });
-  list().forEach(p => Object.assign(p, { hp: 100, kills: 0, hits: 0 }));
+  list().forEach(p => Object.assign(p, { hp: 100, kills: 0, hits: 0, downUntil: 0, safeUntil: 0 }));
   changed();
 }
 
 function broadcast() {
-  const msg = { t: 'state', game: { ...game, left: Math.max(0, game.ends - Date.now()) },
-    players: list().map(({ id, name, team, hp, kills, hits, sig, online }) => ({ id, name, team, hp, kills, hits, sig, online })) };
+  const msg = { t: 'state', game: { ...game, left: Math.max(0, game.ends - Date.now()), rec: recording() },
+    players: list().map(({ id, name, team, hp, kills, hits, sig, online, downUntil }) => ({ id, name, team, hp, kills, hits, sig, online, back: Math.max(0, (downUntil || 0) - Date.now()) })) };
   Object.values(conns).forEach(c => c.open && c.send(msg));
 }
 function changed() { render(); broadcast(); }
@@ -209,6 +230,17 @@ function render() {
   $('#next').hidden = !over;
 }
 
+// Bring knocked-out players back, with 2 seconds of protection
+function revive() {
+  const now = Date.now(), due = list().filter(p => p.downUntil && now >= p.downUntil);
+  if (!due.length) return;
+  for (const p of due) {
+    Object.assign(p, { hp: 100, downUntil: 0, safeUntil: now + 2000 });
+    if (game.mode === 'teams') { game.pool[p.team] = game.max; game.safe[p.team] = now + 2000; }
+  }
+  changed();
+}
+
 let lastCount = 0;
 setInterval(() => {
   const left = game.ends - Date.now();
@@ -217,7 +249,7 @@ setInterval(() => {
     if (n !== lastCount && n > 0) { lastCount = n; sfx.beep(); $('#bigtext').textContent = n; $('#bigtext').className = 'huge'; $('#bigsub').textContent = 'Get into position'; }
     if (left <= 0) { game.phase = 'live'; game.ends = Date.now() + game.secs * 1000; lastCount = 0; sfx.go(); changed(); }
   }
-  else if (game.phase === 'live') { $('#clock').textContent = clock(left); $('#clock').classList.toggle('warn', left <= 10000); if (left <= 0) endRound(); }
+  else if (game.phase === 'live') { $('#clock').textContent = clock(left); $('#clock').classList.toggle('warn', left <= 10000); if (left <= 0) endRound(); else revive(); }
 }, 100);
 setInterval(() => {
   list().forEach(p => { if (p.online && Date.now() - p.seen > 7000) { p.online = false; render(); } });
@@ -228,8 +260,17 @@ $('#start').onclick = startRound;
 $('#mode').onchange = e => { game.mode = e.target.value; changed(); };
 $('#next').onclick = startRound;
 $('#end').onclick = () => game.phase === 'live' && endRound();
-$('#quit').onclick = reset;
+$('#quit').onclick = () => { stopRecording(); reset(); };
+$('#record').onclick = () => {
+  if (recording()) stopRecording();
+  else {
+    if (!watching.size) list().forEach(p => toggleWatch(p.id));
+    startRecording();
+  }
+  broadcast();
+};
 $('#rounds').onchange = e => game.rounds = +e.target.value;
+$('#respawn').onchange = e => game.respawn = +e.target.value;
 $('#secs').onchange = e => game.secs = +e.target.value;
 $('#cards').onclick = e => { const c = e.target.closest('.card'); if (c) toggleWatch(c.dataset.id); };
 $('#all').onclick = () => {

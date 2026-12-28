@@ -12,6 +12,7 @@
     <label>Mode <select id="mode"><option value="duel">1 v 1</option><option value="teams">Teams</option><option value="scan">Teams + scans</option></select></label>
     <label>Rounds <select id="rounds"><option>1</option><option selected>3</option><option>5</option></select></label>
     <label>Length <select id="secs"><option value="60">1 min</option><option value="120" selected>2 min</option><option value="180">3 min</option><option value="300">5 min</option></select></label>
+    <label>Respawn <select id="respawn"><option value="0" selected>Off</option><option value="5">5 sec</option><option value="10">10 sec</option></select></label>
     <button id="start" class="btn" disabled>Start match</button>
   </div>
 </section>
@@ -24,8 +25,9 @@
   <div id="tug"><i></i></div>
   <p class="mute" style="text-align:center">Click a player to show or hide their live view</p>
   <div id="videos"></div><div id="cards" class="cards"></div><div id="feed" class="panel"></div>
-  <div class="row" style="margin-top:12px"><button id="all" class="btn ghost sm">All views on/off</button><button id="end" class="btn ghost sm">End round now</button><button id="quit" class="btn ghost sm">Back to lobby</button></div>
+  <div class="row" style="margin-top:12px"><button id="all" class="btn ghost sm">All views on/off</button><button id="record" class="btn sm">Record</button><button id="end" class="btn ghost sm">End round now</button><button id="quit" class="btn ghost sm">Back to lobby</button></div>
 </section>
+<div id="recordings" class="wrap"></div>
 <div id="big" class="big" hidden><div id="bigtext" class="huge"></div><h2 id="bigsub"></h2><button id="next" class="btn" hidden></button></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>

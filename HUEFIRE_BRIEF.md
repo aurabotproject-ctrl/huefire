@@ -10,6 +10,7 @@ A browser camera-tag game for teens and adults. Each phone is a player's camera 
 | hub.html + hub.js | TV: QR, teams, settings, rounds, scoreboard, live views. Owns game state |
 | play.html + play.js | Phone: join, scan players, shoot, HUD. `?test=1` = one-phone test |
 | vision.js | MediaPipe pose detection, shirt colour, player matching, hit zones |
+| recorder.js | TV: split-screen recording, replay, download |
 | common.js | Helpers and synthesised sounds |
 | style.css | All styling |
 | gun.svg | Placeholder blaster, used until img-gun.png exists |
@@ -24,7 +25,9 @@ Libraries (CDN): MediaPipe tasks-vision 0.10.14 (pose_landmarker_lite), PeerJS 1
 ## Rules
 - 100 HP. Head 50 damage, body 25, limb 15.
 - Team points: head 25, body 10, limb 5, knockout bonus 50.
-- Knocked out = out until the next round. Round ends when a team is all out or time is up (most points wins). Best of 1, 3 or 5.
+- Respawn (TV setting: off, 5 s, 10 s): off = out until the next round; on = back with full health and 2 s protection, and the round ends on time.
+- A rejoin with the same name takes back the old player. In scan mode an unclear match does no damage.
+- With respawn off: knocked out = out until the next round. Round ends when a team is all out or time is up (most points wins). Best of 1, 3 or 5.
 - 12 shots per magazine, 0.4 s between shots, 1.2 s reload. No friendly fire.
 
 ## How a hit is decided (steps 3 to 4 depend on the mode)
@@ -36,7 +39,7 @@ Libraries (CDN): MediaPipe tasks-vision 0.10.14 (pose_landmarker_lite), PeerJS 1
 
 ## Messages
 Phone to hub: `join {pid,name,team}`, `scan {id,view,data}`, `hit {target,team,zone}`, `ping`.
-Hub to phone: `state {game,players}`, `hurt {by}`, `confirm {name,zone,dmg,ko}`, `video {on}`.
+Hub to phone: `state {game,players}`, `hurt {by}`, `confirm {name,zone,dmg,ko}`, `video {on}`, `note {text}`.
 Live view: the phone calls the hub with its camera stream only while the TV is showing it.
 
 ## Design
@@ -51,11 +54,11 @@ Art (included): img-logo.png, img-bg.jpg, img-gun.png, img-redwin.jpg, img-bluew
 4. On iPhone use Safari and allow the camera.
 
 ## Status
-Version 5 (fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
+Version 7 (TV recording, tested in simulation only; version 6: respawn, rejoin and scan-match fixes, tested in simulation only; version 5: fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
 NOT yet tested: real phones, real person detection, real shirt colours, iPhone Safari, TV browser.
 
 ## Ideas for next
 Tune colour and match thresholds from real tests, lighting calibration, respawn mode, power-ups, spectator auto-switching of views, post-match awards, own connection server if the public one is unreliable.
 
 ## Notes for the assistant
-The camera only works over https. Player videos go device to device and nothing is recorded. Ask to see the current files before changing them.
+The camera only works over https. Player videos go device to device and nothing is recorded unless the host presses Record on the TV (saved only in that browser tab until downloaded; phones show a Recording label). Ask to see the current files before changing them.
