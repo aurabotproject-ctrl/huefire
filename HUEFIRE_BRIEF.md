@@ -54,7 +54,7 @@ Art (included): img-logo.png, img-bg.jpg, img-gun.png, img-redwin.jpg, img-bluew
 4. On iPhone use Safari and allow the camera.
 
 ## Status
-Version 7 (TV recording, tested in simulation only; version 6: respawn, rejoin and scan-match fixes, tested in simulation only; version 5: fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
+Version 8 (1 player test: every detected person can be shot, effect buttons, detection time in ms; untested on a phone; version 7: TV recording, tested in simulation only; version 6: respawn, rejoin and scan-match fixes, tested in simulation only; version 5: fixes from first real-phone test: camera and connection restart after sleep, detection on CPU, on-screen "what I see" text; real-phone detection still being confirmed). Tested in a desktop browser with a simulated camera and simulated person detection: join, scan, round start, hits, score, live view, round end, solo mode.
 NOT yet tested: real phones, real person detection, real shirt colours, iPhone Safari, TV browser.
 
 ## Ideas for next

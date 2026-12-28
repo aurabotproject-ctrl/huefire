@@ -202,6 +202,7 @@ function sight() {
 function fire() {
   unlockAudio();
   if (scanning || reloading || Date.now() - lastShot < 400) return;
+  if (solo && !soloHp) return pop('You are out', 'var(--mute)');
   if (ammo <= 0) { sfx.empty(); return reload(); }
   lastShot = Date.now(); ammo--;
   $('#ammo').textContent = ammo;
@@ -227,8 +228,36 @@ async function judge() {
 function soloHit(t) {
   const names = Object.entries(local).filter(([, s]) => s).map(([k, s]) => [k, similarity(t, s)]).sort((a, b) => b[1] - a[1]);
   const who = names.length ? ` · player ${names[0][0] === 'red' ? 'A' : 'B'} ${Math.round(names[0][1] * 100)}%` : '';
-  sfx.hit(); pop(`${t.zone} · ${t.team || 'no team'}${who}`, t.team ? `var(--${t.team})` : '#fff');
+  // one pretend health bar for whoever you hit, so damage and KO can be seen
+  const dmg = { head: 50, body: 25, limb: 15 }[t.zone];
+  dummyHp -= dmg;
+  const ko = dummyHp <= 0;
+  if (ko) dummyHp = 100;
+  hitMarker(ko); ko ? sfx.down() : sfx.hit();
+  pop(ko ? 'KO' : `-${dmg} ${t.zone}`, t.zone === 'head' ? 'var(--acc)' : '#fff');
+  if (who || t.team) $('#banner').textContent = `${t.team || 'no team'}${who}`;
 }
+
+// 1 player test: your own health, to try the damage effects
+let dummyHp = 100, soloHp = 100, reviveTimer;
+function setSoloHp(hp) {
+  clearTimeout(reviveTimer);
+  soloHp = Math.max(0, hp);
+  count($('#hpnum'), soloHp);
+  document.querySelectorAll('#hp .segbar *').forEach(e => e.style.transform = `scaleX(${soloHp / 100})`);
+  $('#hud').classList.toggle('low', soloHp > 0 && soloHp <= 30);
+  $('#banner').textContent = soloHp ? '' : 'You are out. Back in 3';
+  if (!soloHp) reviveTimer = setTimeout(() => { ammo = 12; $('#ammo').textContent = ammo; setSoloHp(100); sfx.go(); pop('You are back', 'var(--acc)'); }, 3000);
+}
+const tests = {
+  hurt: () => { if (!soloHp) return; hurtFx(); pop('Hit by Test', 'var(--red)'); setSoloHp(soloHp - 25); },
+  low: () => { hurtFx(); setSoloHp(25); },
+  out: () => { hurtFx(); sfx.down(); setSoloHp(0); },
+  head: () => { hitMarker(false); sfx.hit(); pop('-50 head', 'var(--acc)'); },
+  ko: () => { hitMarker(true); sfx.down(); pop('KO Test', '#fff'); },
+  reset: () => { dummyHp = 100; ammo = 12; $('#ammo').textContent = ammo; setSoloHp(100); }
+};
+document.querySelectorAll('[data-test]').forEach(b => b.onclick = () => { unlockAudio(); tests[b.dataset.test](); });
 function reload() {
   if (reloading || ammo === 12) return;
   reloading = true; sfx.reload(); $('#ammo').textContent = '…';
@@ -300,6 +329,7 @@ function loop() {
     $('#see').textContent = error || (t ? state.game.mode === 'duel' ? `ON TARGET: ${t.zone}` : `ON TARGET: ${t.team || 'no team colour'} ${t.zone}` : people ? `${people} seen, aim at them` : 'No person seen');
   }
   detectMs = performance.now() - t0;
+  if (solo && !scanning) $('#see').textContent += ` · ${Math.round(detectMs)} ms`;
   if (ends && state.game.phase === 'live') $('#clock').textContent = clock(ends - Date.now());
   if (!scanning && backAt && state.game.phase === 'live') $('#banner').textContent = outText();
   // slower phones automatically check less often
